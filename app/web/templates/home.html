@@ -1,10 +1,44 @@
 {% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="{{ s.refresh_seconds }}">{% endblock %}
 {% block main %}
-<h1>Map &amp; Feed</h1>
+<div class="titlebar">
+  <h1>Incident feed</h1>
+  <span class="badge {{ 'good' if age is not none and age < s.live_max_age_min else '' }}">
+    {% if age is none %}No data collected yet{% elif age < s.live_max_age_min %}Live · updated {{ age }} min ago{% else %}Updated {{ age }} min ago{% endif %}
+  </span>
+</div>
 {% include "_about.html" %}
+{% if blocked %}<p class="notice warn">{{ blocked }}</p>{% endif %}
+<form method="get" action="/" class="filters">
+  <label>Window <select name="h">{% for k, label in [('1','1 hour'),('3','3 hours'),('12','12 hours'),('24','24 hours'),('168','7 days')] %}<option value="{{ k }}" {% if f.h == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>County <select name="county"><option value="">All 55</option>{% for c in counties %}<option {% if f.county == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label>Type <select name="type"><option value="">All types</option>{% for k, v in types.items() %}<option value="{{ k }}" {% if f.type == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Priority <select name="p">{% for k, label in [('1','All'),('2','2 and 3'),('3','3 only')] %}<option value="{{ k }}" {% if f.p == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button class="btn ghost">Show</button>
+  {% if not p.is_guest %}<a class="btn ghost" href="/feed.csv?h={{ f.h }}&county={{ f.county }}&type={{ f.type }}&p={{ f.p }}">Download CSV</a>{% endif %}
+</form>
+<p class="quiet">The map arrives in the next release. This page refreshes every {{ s.refresh_seconds }} seconds.</p>
+{% if items %}
+<table class="feed">
+  <thead><tr><th>Reported</th><th>Priority</th><th>What</th><th>Where</th><th>Status</th><th>Sources</th></tr></thead>
+  <tbody>
+  {% for i in items %}
+  <tr class="prio{{ i.priority }}">
+    <td>{{ i.time_reported|et }}</td>
+    <td><span class="prio p{{ i.priority }}">{{ i.priority }}</span></td>
+    <td><a href="/incident/{{ i.id }}"><strong>{{ i.type_label }}</strong></a><br><span class="small">{{ i.summary }}</span></td>
+    <td>{{ i.town or '' }}{% if i.town %}, {% endif %}{{ i.county }} County{% if i.location_text %}<br><span class="small">{{ i.location_text }}</span>{% endif %}<br><span class="quiet">{{ i.precision }} precision</span></td>
+    <td>{{ 'Active' if i.status == 'active' else 'Closed' }}</td>
+    <td class="small">{% for sid in i.sources %}{{ names.get(sid, sid) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
 <section class="empty">
-  <strong>No incidents to show yet.</strong>
-  <p>This release sets up sign-in, settings and guest access. Collecting from sources and the map arrive in the next two releases.</p>
-  <p>{% if collector.age_min is not none %}The collector last checked in {{ collector.age_min }} minute{{ '' if collector.age_min == 1 else 's' }} ago.{% else %}The collector hasn't checked in yet. If this lasts more than a few minutes, run status.sh on the server.{% endif %}</p>
+  <strong>No incidents match.</strong>
+  {% if age is none %}<p>Nothing has been collected yet. Sources start paused: an admin tests each one on Admin &gt; Sources and resumes it.</p>
+  {% else %}<p>Nothing in this window and filter. Try a wider window, or All counties.</p>{% endif %}
 </section>
+{% endif %}
 {% endblock %}

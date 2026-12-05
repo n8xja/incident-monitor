@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block main %}
+<p><a href="/">← Back to the feed</a></p>
+<h1>{{ inc.type_label }}{% if inc.town %} in {{ inc.town }}{% endif %}</h1>
+{% include "_about.html" %}
+<div class="tiles">
+  <div class="tile"><div class="label">Priority</div><div class="value"><span class="prio p{{ inc.priority }}">{{ inc.priority }}</span></div></div>
+  <div class="tile"><div class="label">Status</div><div class="value">{{ 'Active' if inc.status == 'active' else 'Closed' }}</div></div>
+  <div class="tile"><div class="label">Reported</div><div class="value small">{{ inc.time_reported|et }}</div></div>
+  <div class="tile"><div class="label">Last seen</div><div class="value small">{{ inc.last_seen|et }}</div></div>
+</div>
+<section class="card">
+  <p>{{ inc.summary }}</p>
+  <p><strong>Where:</strong> {{ inc.town ~ ', ' if inc.town else '' }}{{ inc.county }} County{% if inc.counties_list|length > 1 %} (also {{ inc.counties_list[1:]|join(', ') }}){% endif %}{% if inc.location_text %}; {{ inc.location_text }}{% endif %}</p>
+  <p class="quiet">Mapped at {{ inc.precision }} precision. Exact addresses are never stored{% if inc.precision != 'town' %}; this marker sits at the {{ inc.precision }} centre{% endif %}.</p>
+  {% if inc.closed_at %}<p class="quiet">Closed {{ inc.closed_at|et }}.</p>{% endif %}
+</section>
+<h2>Reports ({{ reports|length }})</h2>
+<table>
+  <thead><tr><th>Source</th><th>Reported</th><th>Summary</th><th>Status</th><th>Link</th></tr></thead>
+  <tbody>
+  {% for r in reports %}
+  <tr><td>{{ names[r.source_id].name if r.source_id in names else r.source_id }}</td><td>{{ r.time_reported|et }}</td>
+    <td>{{ r.summary }}</td><td>{{ r.status }}</td>
+    <td>{% if r.link and not p.is_guest %}<a href="{{ r.link }}" rel="noopener noreferrer" target="_blank">Source</a>{% elif r.source_id in names %}<a href="{{ names[r.source_id].url }}" rel="noopener noreferrer" target="_blank">Source</a>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if reports|length > 1 %}<p class="quiet">Reports from different sources were merged because they describe the same kind of event, in the same county, close in time and place.</p>{% endif %}
+{% endblock %}

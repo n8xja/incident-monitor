@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block head %}{% if test_req and (test_row is none or not test_row.finished_at) %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block main %}
+<p><a href="/admin/sources">← All sources</a></p>
+<h1>{{ src.name }}</h1>
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="label">Status</div><div class="value {{ 'good' if src.state == 'active' else '' }}">{{ src.state|capitalize }}</div></div>
+  <div class="tile"><div class="label">Last passed test</div><div class="value small">{{ src.last_test_ok_at|et if src.last_test_ok_at else 'None' }}</div></div>
+  <div class="tile"><div class="label">Terms checked</div><div class="value small">{{ src.terms_checked_on or 'Not recorded' }}</div></div>
+</div>
+{% if src.state != 'active' and src.paused_reason %}<p class="notice warn">{{ src.paused_reason }}</p>{% endif %}
+
+<section class="card">
+  <h2>Test</h2>
+  <p>Fetches the source once and shows what the feed would display. Nothing is stored.</p>
+  {% if test_req %}
+    {% if test_row is none or not test_row.finished_at %}<p class="notice">Waiting for the collector… this page refreshes every 5 seconds.</p>
+    {% elif test_row.ok %}<p class="notice ok">Passed: {{ test_row.found }} item(s) on the page, {{ test_preview|length }} shown below{% if test_row.rejected %}, {{ test_row.rejected }} held back by the privacy rules{% endif %}.{% if test_row.error %} {{ test_row.error }}{% endif %}</p>
+    {% else %}<p class="notice bad">Failed: {{ test_row.error }}</p>{% endif %}
+    {% if test_preview %}
+    <table><thead><tr><th>Reported</th><th>Type</th><th>Pri</th><th>Where</th><th>Summary</th></tr></thead><tbody>
+    {% for r in test_preview %}<tr><td>{{ r.time }}</td><td>{{ r.type }}</td><td>{{ r.priority }}</td><td>{{ r.place }}{% if r.place %}, {% endif %}{{ r.county }}<br><span class="quiet">{{ r.location }} ({{ r.precision }})</span></td><td>{{ r.summary }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% elif test_row and test_row.ok %}<p class="quiet">The test worked but nothing on the page qualifies right now (for example no calls open, or no public-safety news today). That's a normal answer.</p>{% endif %}
+  {% endif %}
+  <form method="post" action="/admin/sources/{{ src.id }}/test" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Test now</button></form>
+</section>
+
+<section class="card">
+  <h2>Pause, resume or retire</h2>
+  {% if src.state == 'active' %}
+  <form method="post" action="/admin/sources/{{ src.id }}/pause" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="reason" required maxlength="200" placeholder="Reason (shown on Coverage)" aria-label="Reason"><button class="btn ghost">Pause</button></form>
+  {% else %}
+  {% if resume_problem %}<p class="quiet">To resume: {{ resume_problem }}</p>{% endif %}
+  <form method="post" action="/admin/sources/{{ src.id }}/resume" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" {% if resume_problem %}disabled{% endif %}>Resume</button></form>
+  {% endif %}
+  <form method="post" action="/admin/sources/{{ src.id }}/retire" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="reason" maxlength="200" placeholder="Reason (optional)" aria-label="Reason for retiring"><button class="btn ghost">Retire</button></form>
+</section>
+
+<section class="card">
+  <h2>Last runs</h2>
+  <table><thead><tr><th>Started</th><th>Result</th><th>Found</th><th>New</th><th>Held back</th><th>Problem</th></tr></thead><tbody>
+  {% for r in runs %}<tr class="{{ '' if r.ok else 'badrow' }}"><td>{{ r.started|et }}</td><td>{{ 'OK' if r.ok else ('Running' if not r.finished else 'Failed') }}</td><td>{{ r.rows_found }}</td><td>{{ r.rows_new }}</td><td>{{ r.rows_rejected }}</td><td>{{ r.error or '' }}</td></tr>
+  {% else %}<tr><td colspan="6">No runs yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+
+<section class="card">
+  <h2>Settings</h2>
+  <p class="quiet">Changing the address, type, county, mapping or http setting pauses the source until it passes a new test.</p>
+  <form method="post" action="/admin/sources/{{ src.id }}/edit" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% set v = src %}{% include "_source_fields.html" %}
+    <label>Your MFA code <input name="mfa_code" required inputmode="numeric" maxlength="8" autocomplete="one-time-code"></label>
+    <button class="btn">Save changes</button>
+  </form>
+</section>
+{% endblock %}

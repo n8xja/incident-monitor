@@ -8,7 +8,7 @@ if [ ! -f .env ]; then
   echo "Created .env from .env.example."
 fi
 chmod 600 .env
-mkdir -p data/web data/incidents data/shared data/flags certs branding secrets
+mkdir -p data/web data/incidents data/shared data/flags data/raw certs branding secrets
 # The key that signs the audit log. Made once; keep it with your backups of data/.
 if [ ! -s secrets/audit_key ]; then
   head -c 48 /dev/urandom | base64 | tr -d '\n' > secrets/audit_key
@@ -16,7 +16,7 @@ if [ ! -s secrets/audit_key ]; then
 fi
 # The containers run as user 1000, so they must own the folders they write to.
 $SUDO chown -R 1000:1000 data certs secrets
-$SUDO chmod 700 data data/web data/incidents data/flags certs secrets
+$SUDO chmod 700 data data/web data/incidents data/flags data/raw certs secrets
 $SUDO chmod 755 data/shared
 $SUDO chmod 600 secrets/audit_key
 chmod 755 branding

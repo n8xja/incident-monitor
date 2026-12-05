@@ -124,7 +124,7 @@ SETTINGS: list[Setting] = [
     Setting("fetch_timeout_s", "Collection", "Wait for a source (seconds)", "A source slower than this counts as a failed run.", "int", 20, min=5, max=120),
     # Retention
     Setting("incident_retention_days", "Retention", "Keep incidents (days)", "Older incidents are deleted every night.", "int", 7, min=1, max=90),
-    Setting("raw_retention_hours", "Retention", "Keep original source pages (hours)", "For fixing sources. 0 keeps none. Only admins can see them.", "int", 24, min=0, max=168),
+    Setting("raw_retention_hours", "Retention", "Keep original source pages (hours)", "For fixing sources. They can contain exact addresses and names, so they're stored where only the collector can see them, and read on the server with show-source.sh. 0 keeps none.", "int", 24, min=0, max=168),
     Setting("source_run_retention_days", "Retention", "Keep source run history (days)", "Shown on the Coverage page.", "int", 30, min=7, max=365),
     Setting("audit_retention_days", "Retention", "Keep the audit log and sign-in attempts (days)", "Evidence of who did what. At least 90 days.", "int", 365, min=90, max=3650, sensitive=True),
     # Display

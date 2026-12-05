@@ -117,6 +117,40 @@ def cmd_access(a) -> None:
         print(f"Paused {netaccess.disable_all(CLI)} network(s). Everyone must now sign in.")
 
 
+def cmd_incident(a) -> None:
+    """Everything stored about one incident and its reports. Nothing secret is stored there."""
+    if not (a.id or "").isdigit():
+        sys.exit("Give the incident number shown in its page address, e.g. bash show-incident.sh 42")
+    with db.connect("incidents", readonly=True) as conn:
+        inc = conn.execute("SELECT * FROM incidents WHERE id = ?", (int(a.id),)).fetchone()
+        if not inc:
+            sys.exit("No incident with that number (it may have aged out).")
+        print("Incident", a.id)
+        for k in inc.keys():
+            print(f"  {k:<15} {inc[k]}")
+        for r in conn.execute("SELECT * FROM reports WHERE incident_id = ? ORDER BY rank, time_reported", (int(a.id),)):
+            print(f"\nReport {r['id']}")
+            for k in r.keys():
+                print(f"  {k:<15} {r[k]}")
+
+
+def cmd_source(a) -> None:
+    """A source's settings, its last 10 runs, and the newest original page still kept (admin use only)."""
+    from app import sources as sources_mod
+    s = sources_mod.get(a.id or "")
+    if not s:
+        sys.exit("No source with that id. The ids are listed on Admin > Sources (e.g. boone911).")
+    print(f"Source {s['id']}")
+    for k, v in s.items():
+        print(f"  {k:<17} {v}")
+    with db.connect("incidents", readonly=True) as conn:
+        print("\nLast 10 runs (UTC):")
+        for r in conn.execute("SELECT * FROM source_runs WHERE source_id = ? ORDER BY id DESC LIMIT 10", (s["id"],)):
+            print(f"  {r['started']}  {'ok    ' if r['ok'] else 'FAILED'}  found={r['rows_found']} new={r['rows_new']}"
+                  f" held_back={r['rows_rejected']}  {r['error'] or ''}")
+    print("\n(The newest original page, if kept, is printed next by the collector container.)")
+
+
 def cmd_audit(a) -> None:
     ok, message, _ = audit.verify()
     print(message)
@@ -140,9 +174,15 @@ def main(argv=None) -> None:
     n.add_argument("action", choices=["list", "disable", "disable-all"])
     n.add_argument("name", nargs="?")
     sub.add_parser("audit").add_argument("action", choices=["verify"])
+    i = sub.add_parser("incident")
+    i.add_argument("id")
+    so = sub.add_parser("source")
+    so.add_argument("id")
+    so.add_argument("--full", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     db.init_web_databases()
-    {"user": cmd_user, "settings": cmd_settings, "access": cmd_access, "audit": cmd_audit}[a.cmd](a)
+    {"user": cmd_user, "settings": cmd_settings, "access": cmd_access, "audit": cmd_audit,
+     "incident": cmd_incident, "source": cmd_source}[a.cmd](a)
 
 
 if __name__ == "__main__":

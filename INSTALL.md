@@ -88,6 +88,22 @@ Other users: `bash add-user.sh add alice --role viewer`. Run `bash add-user.sh` 
 
 Go to **Admin**. The setup checklist lists what's left, for example the contact email that sources require.
 
+## 8. Turn on the sources
+
+1. **Admin > Settings > Collection:** set **Contact email for sources** (for example the address of whoever
+   looks after this server). It's sent with every request; the Weather Service requires one. Nothing is
+   collected until it's set.
+2. **Admin > Sources:** every built-in source starts paused. For each one, open it and press **Test now**.
+   After a few seconds the page shows what it found. Zero items can be a normal answer (no calls open, no
+   alerts today); a red "Failed" with a reason is not.
+3. Press **Resume**. The source is checked on its schedule from then on.
+4. Check **Coverage & Sources**: each resumed source should show a recent "Last run" and no problem.
+
+If a source starts failing later (its row turns red after three failures), run
+`bash show-source.sh SOURCE_ID` on the server. It prints the source's last runs and the original page it
+fetched. Send the error line to whoever maintains this; the page itself may contain personal details, so
+don't paste it anywhere public.
+
 ## The certificate warning
 
 The first start makes a self-signed certificate, so browsers warn that the connection "isn't private". That's
@@ -135,7 +151,7 @@ sudo firewall-cmd --reload
 
 ## Backups
 
-Back up these together: the `data/` folder, `secrets/audit_key` and `.env`. Without `secrets/audit_key`, the
+Back up these together: the `data/` folder, `secrets/audit_key` and `.env`. (`data/raw` holds original source pages, which can contain personal details; you can leave it out of backups.) Without `secrets/audit_key`, the
 audit log can't be checked any more. Stop the containers first (`bash stop.sh`) for a clean copy, or copy
 while running and accept the last few seconds may be missing.
 
@@ -170,6 +186,11 @@ Shows the three containers (all should say `running` or `healthy`) and their rec
 
 | What you see | What to do |
 | --- | --- |
+| Docker won't start on Rocky 10: `INVALID_IPV: 'ipv4' is not a valid backend` | `sudo dnf -y install iptables-nft`, then `sudo systemctl restart firewalld` and `sudo systemctl restart docker`. (`install-prereqs.sh` now does this.) |
+| Docker won't start: `failed to add jump rules` or `addrtype` | `sudo dnf -y install kernel-modules-extra`, `sudo modprobe xt_addrtype`, `sudo systemctl restart docker`. If modprobe says not found, reboot first. |
+| Feed says "Collection is waiting for the contact email" | Admin > Settings > Collection > Contact email for sources. |
+| A source test says `isn't one of the configured sources' hosts` | Wait a minute after adding or editing a source, then test again. |
+| A source test says `resolves to an internal address` | The address points inside your network; the collector refuses those on purpose. |
 | `No .env yet. Run first: bash setup.sh` | Run `bash setup.sh`, edit `.env`, then `bash start.sh`. |
 | `Set SERVER_NAME in .env` | Open `.env` with `nano .env` and fill in `SERVER_NAME`. |
 | `permission denied while trying to connect to the Docker daemon` | Normal if you chose not to join the docker group; the scripts retry with `sudo`. Type your password when asked. |

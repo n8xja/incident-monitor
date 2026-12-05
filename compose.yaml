@@ -40,7 +40,7 @@ services:
       TZ: ${TZ:-America/New_York}
     volumes:
       - ./data/web:/srv/data/web:z
-      - ./data/incidents:/srv/data/incidents:z      # opened read-only by the app
+      - ./data/incidents:/srv/data/incidents:z      # the app only reads it (SQLite needs the folder writable)
       - ./data/shared:/srv/data/shared:z
       - ./data/flags:/srv/data/flags:z
       - ./branding:/srv/branding:ro,z
@@ -66,6 +66,7 @@ services:
       - ./data/incidents:/srv/data/incidents:z
       - ./data/shared:/srv/data/shared:ro,z
       - ./data/flags:/srv/data/flags:z
+      - ./data/raw:/srv/data/raw:z                  # original pages; never mounted in the web container
     tmpfs:
       - /tmp:uid=1000,gid=1000,mode=0700
     networks: [egress]

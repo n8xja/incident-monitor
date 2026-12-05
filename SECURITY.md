@@ -61,6 +61,27 @@ connection limits with a tighter limit on sign-in; request bodies capped at 64 K
 - Forged client addresses: the app reads the browser's address only from the proxy, from the right-hand end
   of `X-Forwarded-For`, skipping only proxies an admin listed.
 
+**Collecting from public websites.** Everything fetched is treated as hostile input.
+- One fetch client: only the hosts of configured sources; https unless an admin ticks "Allow plain http" for
+  that source; standard ports only; at most 3 redirects, each checked; size and time limits. After connecting it
+  checks the address it actually reached and refuses private, loopback, link-local and other internal
+  addresses, which also defeats DNS tricks.
+- XML is parsed with `defusedxml` (no entities, no DTDs). Pages that no longer match their parser fail loudly
+  rather than producing wrong data.
+- Privacy rules (SOURCES.md) run before anything is stored, and a final scan holds back any item that still
+  looks like it contains a name, house number, phone number or medical detail.
+- Original pages are kept only for the "Keep original source pages" setting (24 hours by default) for fixing
+  parsers. They can contain exact addresses and names, so they're stored in `data/raw`, which is mounted only
+  into the collector, and read on the server with `show-source.sh`. No web page shows them.
+- Every fetch has an overall time limit, and each source's whole run has a time budget, so one slow or
+  trickling site can't stall the others. TLS is started only after the address reached has been checked.
+- A source test counts only if the collector tested exactly the configuration the admin asked to test, and the
+  time is taken from the web app's own clock. The test request itself is recorded in the settings database,
+  which the collector can't write.
+- Source error details are shown to admins only; guests and viewers see "Last run failed".
+- Adding or editing a source needs an admin with a fresh MFA code, is audit-logged, and pauses the source until
+  a test passes. Addresses on your own network and local host names are refused.
+
 **Evidence of intrusion.** Sign-ins, failures, lockouts, MFA changes, account, role, setting and guest-network
 changes, exports and "Collect now" are written to an audit log, kept 365 days by default (at least 90). Each
 entry is signed with HMAC-SHA256 over the previous entry's signature, using a key kept outside `data/`
@@ -96,5 +117,9 @@ user's roles signs them out. Turning on MFA asks for the account password first.
 - **MFA secrets** are stored in `data/accounts.db` (mode 600 inside a mode 700 folder). Protect server backups.
 - **Proxy logs** rotate by size (10 files of 20 MB), not by days.
 - **Passkeys** (WebAuthn) aren't available yet; authenticator app codes are the current MFA method.
-- **The privacy scan** (next release) is pattern-based and could miss an unusual name format.
+- **What can still carry source text:** street names (as "N00 block of" or intersections) and agency names in
+  911 summaries. Call-type labels are shown only if every word is known call-type vocabulary; towns only if
+  they're on the built-in place list. The privacy scan is pattern-based and could miss an unusual name format.
+- **Article links** are kept so signed-in users can read the original story. A news site's link can contain
+  headline words, so links are hidden from guests and left out of CSV downloads.
 - **Source pages change.** A source changing its layout can produce bad results until its parser is fixed.

@@ -61,7 +61,7 @@ See README.md, "Viewing without sign-in".
 | Name on the page | Setting name | What it does | Default | Allowed |
 | --- | --- | --- | --- | --- |
 | Keep incidents (days) | `incident_retention_days` | Older incidents are deleted every night. | 7 | 1 to 90 |
-| Keep original source pages (hours) | `raw_retention_hours` | For fixing sources. 0 keeps none. Only admins can see them. | 24 | 0 to 168 |
+| Keep original source pages (hours) | `raw_retention_hours` | For fixing sources. They can contain exact addresses and names, so they're stored where only the collector can see them, and read on the server with show-source.sh. 0 keeps none. | 24 | 0 to 168 |
 | Keep source run history (days) | `source_run_retention_days` | Shown on the Coverage page. | 30 | 7 to 365 |
 | Keep the audit log and sign-in attempts (days) 🔒 | `audit_retention_days` | Evidence of who did what. At least 90 days. | 365 | 90 to 3650 |
 

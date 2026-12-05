@@ -1,0 +1,22 @@
+<label>Name <input name="name" required maxlength="80" value="{{ v.name or '' }}" placeholder="Marion County 911 media log"></label>
+<label>Address <input name="url" required maxlength="500" value="{{ v.url or '' }}" placeholder="https://..."></label>
+<label class="check"><input type="checkbox" name="allow_http" value="1" {% if v.allow_http %}checked{% endif %}> Allow plain http (only if the source has no https; less safe)</label>
+<label>Type <select name="source_type">
+  {% for k, t in types.items() %}{% if k in generic or (v.source_type == k) %}<option value="{{ k }}" {% if v.source_type == k %}selected{% endif %}>{{ t[0] }}</option>{% endif %}{% endfor %}
+</select></label>
+<label>County (if the source covers one county) <select name="county"><option value="">Statewide / named in each item</option>{% for c in counties %}<option {% if v.county == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label>Check every (minutes, 2 to 1440) <input name="interval_min" type="number" min="2" max="1440" required value="{{ v.interval_min or 15 }}"></label>
+<label>Terms of use page <input name="terms_url" maxlength="500" value="{{ v.terms_url or '' }}" placeholder="https://..."></label>
+<label>Date you checked the terms allow automated collection <input name="terms_checked_on" type="date" value="{{ v.terms_checked_on or '' }}"></label>
+<label>Attribution shown on Coverage <input name="attribution" maxlength="200" value="{{ v.attribution or '' }}"></label>
+<details class="about"><summary>Field mapping (for "JSON" and "HTML table" types only)</summary>
+  {% set m = v.mapping if v.mapping is mapping else {} %}
+  <p class="quiet">Name the column headers (HTML table) or dotted paths such as <code>properties.event</code> (JSON). These are plain names, never code.</p>
+  <label>JSON: path to the list of items <input name="map_list_path" maxlength="100" value="{{ m.list_path or v.map_list_path or '' }}" placeholder="features"></label>
+  <label>Call or event type (required) <input name="map_type_field" maxlength="100" value="{{ m.type_field or v.map_type_field or '' }}" placeholder="Complaint"></label>
+  <label>Time <input name="map_time_field" maxlength="100" value="{{ m.time_field or v.map_time_field or '' }}" placeholder="Time"></label>
+  <label>Location <input name="map_location_field" maxlength="100" value="{{ m.location_field or v.map_location_field or '' }}" placeholder="Address"></label>
+  <label>Town <input name="map_town_field" maxlength="100" value="{{ m.town_field or v.map_town_field or '' }}" placeholder="Area"></label>
+  <label>County <input name="map_county_field" maxlength="100" value="{{ m.county_field or v.map_county_field or '' }}"></label>
+  <label class="check"><input type="checkbox" name="map_lists_current" value="1" {% if m.lists_current or v.map_lists_current %}checked{% endif %}> The page lists only calls open now (anything missing has closed)</label>
+</details>

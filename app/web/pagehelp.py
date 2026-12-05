@@ -8,24 +8,43 @@ def about(page: str, s: dict, extra: dict | None = None) -> dict:
     if page == "home":
         return {
             "included": [
-                f"Incidents from the last {s['incident_retention_days']} days, from public sources only, newest first.",
-                f"The page checks for new incidents every {s['refresh_seconds']} seconds.",
-                f"\"Live\" appears only when the newest collection is under {s['live_max_age_min']} minutes old.",
+                f"Incidents from active sources, kept {s['incident_retention_days']} days; open incidents first, then newest.",
+                "Reports from different sources about the same event are merged into one incident.",
+                f"The page refreshes every {s['refresh_seconds']} seconds. \"Live\" appears only when the newest "
+                f"collection is under {s['live_max_age_min']} minutes old.",
             ],
             "excluded": [
-                "House numbers, names, phone numbers and medical details: removed before anything is stored.",
-                "Sensitive calls are shown at town level only.",
-                "Sources whose terms of use forbid automated collection.",
-                "Collection from sources starts in the next release; until then this page has nothing to show.",
+                "House numbers (shown as the 100 block), names, phone numbers and medical details: removed before "
+                "anything is stored. Items that still look like they hold one are held back entirely.",
+                "Medical and other sensitive calls: shown as a generic label at town level only.",
+                "News headlines and alert wording: news items show only the type, place and a link.",
+                "Exact spots: places are mapped to a town or county centre from a built-in list, so no address is "
+                "sent anywhere.",
+                "Sources that are paused, and sources whose terms of use forbid automated collection.",
+                "Kanawha's police, fire and medical calls: Metro 911 publishes only its traffic calls item by item.",
             ],
+        }
+    if page == "incident":
+        return {
+            "included": ["Every report merged into this incident, with its source and link."],
+            "excluded": ["Exact addresses, names and medical details are never stored, so they can't be shown here."],
         }
     if page == "coverage":
         return {
             "included": [
-                "Whether the collector is running, and when it last checked in.",
-                "Each source's last run, rows found and errors (from the next release).",
+                "Every source, whether it's active, its last run and last success, and what it found.",
+                "Counties with and without a live 911 source.",
             ],
-            "excluded": [f"Run history older than {s['source_run_retention_days']} days."],
+            "excluded": [f"Run history older than {s['source_run_retention_days']} days.",
+                         "Retired sources (admins can see them on Admin > Sources)."],
+        }
+    if page == "sources":
+        return {
+            "included": ["Every source: built-in ones and those added here, with type, state and last run.",
+                         "Adding or changing a source asks for your MFA code; every change is in the audit log."],
+            "excluded": ["Sources that need custom code (pages no column or path mapping can describe) can't be "
+                         "added here; they arrive in an update.",
+                         "Addresses on your own network, and plain http unless you tick the box."],
         }
     if page == "settings":
         return {

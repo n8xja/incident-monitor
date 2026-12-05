@@ -18,6 +18,7 @@ BRANDING_DIR = Path(os.environ.get("IM_BRANDING_DIR", "/srv/branding"))
 #   incidents/  incidents.db             collector writes, web reads
 #   shared/     collector.json           web writes a settings snapshot, collector reads it (read-only mount)
 #   flags/      collect-now              web drops, collector removes
+#   raw/        raw.db                   original pages, collector only (show-source.sh reads it)
 WEB_DIR = DATA_DIR / "web"
 INCIDENTS_DIR = DATA_DIR / "incidents"
 SHARED_DIR = DATA_DIR / "shared"
@@ -27,6 +28,7 @@ CONFIG_DB = WEB_DIR / "config.db"
 ACCOUNTS_DB = WEB_DIR / "accounts.db"
 INCIDENTS_DB = INCIDENTS_DIR / "incidents.db"
 COLLECTOR_SNAPSHOT = SHARED_DIR / "collector.json"
+RAW_DB = DATA_DIR / "raw" / "raw.db"  # collector only
 
 # Key that signs audit log entries. Kept outside data/ as a Docker secret, readable by web and CLI only.
 AUDIT_KEY_FILE = Path(os.environ.get("IM_AUDIT_KEY_FILE", "/run/secrets/audit_key"))

@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import segno
 from fastapi import Depends, FastAPI, Form, Request
@@ -18,13 +21,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app import audit, auth, config, db, netaccess, security, settings  # noqa: E402
+from app import audit, auth, config, db, incidents, netaccess, security, settings  # noqa: E402
+from app import sources as sources_mod  # noqa: E402
+from app.collector import places  # noqa: E402
+from app.collector.classify import TYPE_LABEL, TYPES  # noqa: E402
 from app.settings_schema import BY_KEY, GROUPS  # noqa: E402
 from app.util import parse_iso, now  # noqa: E402
 from app.web import pagehelp  # noqa: E402
 
 log = logging.getLogger("incident-monitor.web")
 HERE = Path(__file__).resolve().parent
+LIVE_911_TYPES = {"boone_cad", "metro911_live", "html_table", "json_mapping"}
 SESSION_COOKIE = "__Host-im_session"
 PRE_COOKIE = "__Host-im_pre"
 
@@ -37,7 +44,13 @@ MESSAGES = {
     "disabled": "Paused.",
     "password": "Password changed. Other sessions were signed out.",
     "mfa": "Authenticator app set up.",
-    "collect": "Collection requested. The collector picks it up within a minute.",
+    "collect": "Collection requested. The collector picks it up within 15 seconds.",
+    "source_added": "Source added, paused. Test it, then resume it.",
+    "source_saved": "Saved.",
+    "source_paused": "Paused. Changing the address, type or mapping needs a new test before resuming.",
+    "source_resumed": "Resumed. The collector picks it up within 15 seconds.",
+    "source_retired": "Retired. Its run history is kept for the retention period.",
+    "test_sent": "Test requested. This page refreshes until the result arrives (usually under a minute).",
     "signedout": "You've been signed out.",
 }
 
@@ -55,6 +68,7 @@ async def _housekeeping() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_web_databases()
+    sources_mod.seed_built_ins()
     audit._key()  # refuse to start without the audit signing key
     for d in (config.FLAG_DIR, config.SHARED_DIR, config.INCIDENTS_DIR):
         d.mkdir(parents=True, exist_ok=True)
@@ -68,6 +82,16 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")  # autoescape is on for .html
 templates.env.globals["version"] = config.VERSION
+ET_ZONE = ZoneInfo("America/New_York")
+
+
+def _et(value) -> str:
+    """ISO UTC text -> 'Dec 4, 9:09 PM' in Eastern time, for display."""
+    dt = parse_iso(str(value or ""))
+    return dt.astimezone(ET_ZONE).strftime("%b %-d, %-I:%M %p") if dt else ""
+
+
+templates.env.filters["et"] = _et
 
 
 # ---------- request helpers ----------
@@ -356,28 +380,83 @@ def _collector_status() -> dict:
     return {"heartbeat": rows.get("heartbeat"), "age_min": int((now() - hb).total_seconds() // 60) if hb else None}
 
 
-@app.get("/")
-def home(request: Request):
+def _viewer(request: Request):
     principal, row = who(request)
     if principal is None:
-        return to_signin(request)
+        return None, None, to_signin(request)
     if not principal.can_view():
-        return forbidden(request)
+        return None, None, forbidden(request)
+    return principal, row, None
+
+
+def _feed_filters(request: Request) -> dict:
+    q = request.query_params
+    window = q.get("h", "24") if q.get("h", "24") in incidents.WINDOWS else "24"
+    county = places.county_name(q.get("county", "")) or ""
+    type_ = q.get("type", "") if q.get("type", "") in TYPES else ""
+    prio = q.get("p", "1") if q.get("p", "1") in ("1", "2", "3") else "1"
+    return {"h": window, "county": county, "type": type_, "p": prio}
+
+
+@app.get("/")
+def home(request: Request):
+    principal, row, deny = _viewer(request)
+    if deny:
+        return deny
     s = settings.all_values()
-    return render(request, "home.html", base_context(request, principal, row, about=pagehelp.about("home", s),
-                                                     collector=_collector_status()))
+    f = _feed_filters(request)
+    items = incidents.feed(incidents.WINDOWS[f["h"]], f["county"], f["type"], int(f["p"]))
+    newest = parse_iso(incidents.newest_success())
+    age = int((now() - newest).total_seconds() // 60) if newest else None
+    return render(request, "home.html", base_context(
+        request, principal, row, about=pagehelp.about("home", s), collector=_collector_status(), items=items, f=f,
+        counties=sorted(places.counties()), types=TYPE_LABEL, age=age, blocked=incidents.meta().get("blocked"),
+        names={x["id"]: x["name"] for x in sources_mod.list_sources(include_retired=True)}))
+
+
+@app.get("/feed.csv")
+def feed_csv(request: Request):
+    principal, row = _signed_in(request)
+    if principal is None or not principal.can_view():
+        return to_signin(request)
+    f = _feed_filters(request)
+    items = incidents.feed(incidents.WINDOWS[f["h"]], f["county"], f["type"], int(f["p"]))
+    audit.record("export.feed_csv", principal.actor(ip_of(request)), rows=len(items), filters=f)
+    body = security.to_csv(
+        ["reported_utc", "status", "type", "priority", "town", "county", "location", "precision", "summary", "sources"],
+        [[i["time_reported"], i["status"], i["type_label"], i["priority"], i["town"], i["county"], i["location_text"],
+          i["precision"], i["summary"], " ".join(i["sources"])] for i in items])
+    return Response(body, media_type="text/csv", headers={
+        "Content-Disposition": 'attachment; filename="incidents.csv"', "Cache-Control": "no-store"})
+
+
+@app.get("/incident/{incident_id}")
+def incident_page(request: Request, incident_id: str):
+    principal, row, deny = _viewer(request)
+    if deny:
+        return deny
+    inc, reports = incidents.incident(int(incident_id)) if incident_id.isdigit() and len(incident_id) < 12 else (None, [])
+    if inc is None:
+        raise StarletteHTTPException(404)
+    names = {x["id"]: x for x in sources_mod.list_sources(include_retired=True)}
+    return render(request, "incident.html", base_context(request, principal, row, inc=inc, reports=reports,
+                                                         names=names, about=pagehelp.about("incident", settings.all_values())))
 
 
 @app.get("/coverage")
 def coverage(request: Request):
-    principal, row = who(request)
-    if principal is None:
-        return to_signin(request)
-    if not principal.can_view():
-        return forbidden(request)
+    principal, row, deny = _viewer(request)
+    if deny:
+        return deny
     s = settings.all_values()
-    return render(request, "coverage.html", base_context(request, principal, row, about=pagehelp.about("coverage", s),
-                                                         collector=_collector_status()))
+    srcs = sources_mod.list_sources()
+    health = sources_mod.health()
+    live_counties = sorted({x["county"] for x in srcs if x["state"] == "active" and x["source_type"] in LIVE_911_TYPES
+                            and x["county"]})
+    no_live = [c for c in sorted(places.counties()) if c not in live_counties]
+    return render(request, "coverage.html", base_context(
+        request, principal, row, about=pagehelp.about("coverage", s), collector=_collector_status(), sources=srcs,
+        health=health, live_counties=live_counties, no_live=no_live, blocked=incidents.meta().get("blocked")))
 
 
 @app.post("/collect-now")
@@ -651,3 +730,110 @@ def admin_audit_csv(request: Request):
                             for e in entries])
     return Response(body, media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="audit-log.csv"', "Cache-Control": "no-store"})
+
+
+# ---------- admin: sources ----------
+SOURCE_ID = re.compile(r"^[a-z0-9]{1,24}$")
+
+
+def _source_page_ctx(request, principal, row, **extra):
+    from app.collector.parsers import GENERIC, TYPES as SOURCE_TYPES
+    return base_context(request, principal, row, types=SOURCE_TYPES, generic=GENERIC,
+                        counties=sorted(places.counties()), about=pagehelp.about("sources", settings.all_values()),
+                        **extra)
+
+
+@app.get("/admin/sources")
+def admin_sources(request: Request):
+    principal, row, deny = _admin(request)
+    if deny:
+        return deny
+    show_retired = request.query_params.get("retired") == "1"
+    return render(request, "admin_sources.html", _source_page_ctx(
+        request, principal, row, sources=sources_mod.list_sources(include_retired=show_retired),
+        health=sources_mod.health(), show_retired=show_retired, error=None, form={}))
+
+
+@app.post("/admin/sources/add")
+def admin_source_add(request: Request, form: dict = Depends(read_form)):
+    principal, row, deny = _admin(request)
+    if deny:
+        return deny
+    form = checked_form(request, row, form)
+    if form is None:
+        return RedirectResponse("/admin/sources", status_code=303)
+    ip = ip_of(request)
+    error = None
+    if not _step_up_ok(principal, form, ip):
+        error = "Enter a current code from your authenticator app to add a source."
+    else:
+        try:
+            sid = sources_mod.add(form, principal.actor(ip))
+            return RedirectResponse(f"/admin/sources/{sid}?msg=source_added", status_code=303)
+        except ValueError as exc:
+            error = str(exc)
+    return render(request, "admin_sources.html", _source_page_ctx(
+        request, principal, row, sources=sources_mod.list_sources(), health=sources_mod.health(), show_retired=False,
+        error=error, form={k: v for k, v in form.items() if k not in ("csrf", "mfa_code")}), 400)
+
+
+def _source_detail(request, principal, row, source, error=None, status=200):
+    req = request.query_params.get("test", "")
+    test_meta, test_row = sources_mod.test_result(req) if req else (None, None)
+    if test_meta and test_meta["source_id"] != source["id"]:
+        test_meta, test_row = None, None
+    test_preview = []
+    if test_row is not None:
+        try:
+            test_preview = json.loads(test_row["preview"] or "[]")[:20]
+        except ValueError:
+            test_preview = []
+        if test_row["finished_at"] and test_row["ok"]:
+            sources_mod.record_test_pass(test_meta, test_row)
+            source = sources_mod.get(source["id"])
+    return render(request, "admin_source.html", _source_page_ctx(
+        request, principal, row, src=source, runs=incidents.recent_runs(source["id"]), test_req=req if test_meta else "",
+        test_row=test_row, test_preview=test_preview, resume_problem=sources_mod.resume_problem(source), error=error),
+        status)
+
+
+@app.get("/admin/sources/{source_id}")
+def admin_source(request: Request, source_id: str):
+    principal, row, deny = _admin(request)
+    if deny:
+        return deny
+    source = sources_mod.get(source_id) if SOURCE_ID.match(source_id) else None
+    if source is None:
+        raise StarletteHTTPException(404)
+    return _source_detail(request, principal, row, source)
+
+
+@app.post("/admin/sources/{source_id}/{action}")
+def admin_source_action(request: Request, source_id: str, action: str, form: dict = Depends(read_form)):
+    principal, row, deny = _admin(request)
+    if deny:
+        return deny
+    form = checked_form(request, row, form)
+    source = sources_mod.get(source_id) if SOURCE_ID.match(source_id) else None
+    if form is None or source is None or action not in ("edit", "test", "pause", "resume", "retire"):
+        return RedirectResponse("/admin/sources", status_code=303)
+    ip = ip_of(request)
+    actor = principal.actor(ip)
+    try:
+        if action == "edit":
+            if not _step_up_ok(principal, form, ip):
+                raise ValueError("Enter a current code from your authenticator app to change a source.")
+            paused = sources_mod.edit(source_id, form, actor)
+            return RedirectResponse(f"/admin/sources/{source_id}?msg={'source_paused' if paused else 'source_saved'}",
+                                    status_code=303)
+        if action == "test":
+            req = sources_mod.request_test(source_id, actor)
+            return RedirectResponse(f"/admin/sources/{source_id}?test={req}&msg=test_sent", status_code=303)
+        state = {"pause": "paused", "resume": "active", "retire": "retired"}[action]
+        sources_mod.set_state(source_id, state, form.get("reason", ""), actor)
+        if state == "retired":
+            return RedirectResponse("/admin/sources?msg=source_retired", status_code=303)
+        return RedirectResponse(f"/admin/sources/{source_id}?msg=source_{'paused' if state == 'paused' else 'resumed'}",
+                                status_code=303)
+    except ValueError as exc:
+        return _source_detail(request, principal, row, sources_mod.get(source_id), error=str(exc), status=400)

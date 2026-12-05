@@ -2,13 +2,34 @@
 {% block main %}
 <h1>Coverage &amp; Sources</h1>
 {% include "_about.html" %}
+{% if blocked %}<p class="notice warn">{{ blocked }}</p>{% endif %}
 <div class="tiles">
-  <div class="tile"><div class="label">Collector</div><div class="value {{ 'good' if collector.age_min is not none and collector.age_min <= 5 else 'bad' }}">{% if collector.age_min is none %}Not seen{% elif collector.age_min <= 5 %}Running{% else %}Silent {{ collector.age_min }} min{% endif %}</div></div>
-  <div class="tile"><div class="label">Sources</div><div class="value">None yet</div></div>
+  <div class="tile"><div class="label">Collector</div><div class="value {{ 'good' if collector.age_min is not none and collector.age_min <= 2 else 'bad' }}">{% if collector.age_min is none %}Not seen{% elif collector.age_min <= 2 %}Running{% else %}Silent {{ collector.age_min }} min{% endif %}</div></div>
+  <div class="tile"><div class="label">Active sources</div><div class="value">{{ sources|selectattr('state', 'equalto', 'active')|list|length }} of {{ sources|length }}</div></div>
+  <div class="tile"><div class="label">Counties with live 911 data</div><div class="value">{{ live_counties|length }} of 55</div></div>
 </div>
 {% if p.is_admin %}
-<form method="post" action="/collect-now"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Collect fresh data now</button></form>
+<form method="post" action="/collect-now" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Collect fresh data now</button></form>
+<a class="btn ghost" href="/admin/sources">Manage sources</a>
 {% endif %}
-<section class="empty"><strong>No sources yet.</strong><p>Sources are added in the next release. Admins will add, test, pause and resume them here.</p></section>
-<p class="quiet">Weather alerts and storm reports: National Weather Service. Emergency alerts: FEMA OpenFEMA; this product uses FEMA's API but is not endorsed by FEMA.</p>
+<h2 class="spaced">Sources</h2>
+<table>
+  <thead><tr><th>Source</th><th>Status</th><th>Checks every</th><th>Last run</th><th>Last success</th><th>Found / new / held back</th><th>Problem</th></tr></thead>
+  <tbody>
+  {% for x in sources %}{% set h = health.get(x.id, {}) %}
+  <tr class="{{ 'badrow' if h.failing else ('warnrow' if x.state != 'active' else '') }}">
+    <td><a href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ x.name }}</a>{% if x.attribution %}<br><span class="quiet">{{ x.attribution }}</span>{% endif %}</td>
+    <td>{% if x.state == 'active' %}Active{% else %}Paused{% if x.paused_reason %}<br><span class="quiet">{{ x.paused_reason }}</span>{% endif %}{% endif %}</td>
+    <td>{{ x.interval_min }} min</td>
+    <td>{{ h.finished|et if h.finished else '—' }}</td>
+    <td>{{ h.last_success|et if h.last_success else '—' }}</td>
+    <td>{% if h.finished %}{{ h.rows_found }} / {{ h.rows_new }} / {{ h.rows_rejected }}{% else %}—{% endif %}</td>
+    <td>{% if h.failing %}<span class="tag bad">Failing 3 runs in a row</span><br>{% endif %}{% if p.is_admin %}{{ h.error or '' }}{% elif h.error %}Last run failed{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="7">No sources yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<details class="about spaced"><summary>Counties without a live 911 source ({{ no_live|length }})</summary><p>{{ no_live|join(', ') }}</p>
+<p class="quiet">These counties still appear through statewide sources (WV511, weather alerts, storm reports, emergency alerts and news) when those mention them. Kanawha's 911 center itemizes traffic calls only.</p></details>
+<p class="quiet">Weather alerts and storm reports: National Weather Service (open data). Emergency alerts: FEMA OpenFEMA; this product uses the FEMA OpenFEMA API, but is not endorsed by FEMA.</p>
 {% endblock %}

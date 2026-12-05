@@ -102,9 +102,37 @@ def publish_snapshot() -> None:
     """
     config.SHARED_DIR.mkdir(parents=True, exist_ok=True)
     tmp = config.COLLECTOR_SNAPSHOT.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"settings": all_values()}, sort_keys=True), encoding="utf-8")
+    tmp.write_text(json.dumps({"settings": all_values(), "sources": _sources_for_collector()}, sort_keys=True),
+                   encoding="utf-8")
     os.chmod(tmp, 0o644)
     os.replace(tmp, config.COLLECTOR_SNAPSHOT)
+
+
+SOURCE_FIELDS = ("id", "name", "url", "source_type", "mapping", "county", "interval_min", "allow_http", "state")
+
+
+def _sources_for_collector() -> list[dict]:
+    """Every source that isn't retired (paused ones too, so the collector can test them)."""
+    try:
+        with db.connect("config", readonly=True) as conn:
+            rows = conn.execute("SELECT * FROM sources WHERE state != 'retired' ORDER BY id").fetchall()
+    except Exception:  # before the sources table exists
+        return []
+    out = []
+    for r in rows:
+        d = {k: r[k] for k in SOURCE_FIELDS}
+        d["mapping"] = json.loads(d["mapping"] or "{}")
+        out.append(d)
+    return out
+
+
+def snapshot_sources() -> list[dict]:
+    """For the collector: the sources from the snapshot (empty if it can't be read)."""
+    try:
+        data = json.loads(config.COLLECTOR_SNAPSHOT.read_text(encoding="utf-8")).get("sources", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [d for d in data if isinstance(d, dict) and all(k in d for k in SOURCE_FIELDS)]
 
 
 def snapshot_values() -> dict[str, Any]:

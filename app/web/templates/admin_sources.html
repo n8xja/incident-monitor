@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Sources</h1>
+{% include "_adminnav.html" %}
+{% include "_about.html" %}
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+<table>
+  <thead><tr><th>Source</th><th>Type</th><th>Status</th><th>Every</th><th>Last run</th><th>Terms checked</th></tr></thead>
+  <tbody>
+  {% for x in sources %}{% set h = health.get(x.id, {}) %}
+  <tr class="{{ 'badrow' if h.failing else ('warnrow' if x.state == 'paused' else '') }}">
+    <td><a href="/admin/sources/{{ x.id }}"><strong>{{ x.name }}</strong></a>{% if x.built_in %} <span class="tag">built-in</span>{% endif %}<br><span class="quiet">{{ x.url }}</span></td>
+    <td>{{ types[x.source_type][0] if x.source_type in types else x.source_type }}</td>
+    <td>{{ x.state|capitalize }}{% if x.paused_reason and x.state != 'active' %}<br><span class="quiet">{{ x.paused_reason }}</span>{% endif %}</td>
+    <td>{{ x.interval_min }} min</td>
+    <td>{% if h.finished %}{{ h.finished|et }}<br><span class="{{ 'good' if h.ok else 'bad' }}">{{ 'OK' if h.ok else 'Failed' }}</span>{% else %}Never{% endif %}</td>
+    <td>{{ x.terms_checked_on or 'Not recorded' }}</td>
+  </tr>
+  {% else %}<tr><td colspan="6">No sources.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p>{% if show_retired %}<a href="/admin/sources">Hide retired sources</a>{% else %}<a href="/admin/sources?retired=1">Show retired sources</a>{% endif %}</p>
+<section class="card">
+  <h2>Add a source</h2>
+  <p>New sources start paused. After adding, press <strong>Test</strong>; when a test passes and the terms of use are recorded, you can resume it.</p>
+  <form method="post" action="/admin/sources/add" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% set v = form %}{% include "_source_fields.html" %}
+    <label>Your MFA code <input name="mfa_code" required inputmode="numeric" maxlength="8" autocomplete="one-time-code"></label>
+    <button class="btn">Add source (paused)</button>
+  </form>
+</section>
+{% endblock %}

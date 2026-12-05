@@ -27,6 +27,17 @@ if [ "$FAMILY" = rhel ]; then
       || dnf config-manager addrepo --from-repofile=https://download.docker.com/linux/rhel/docker-ce.repo
   fi
   dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  if [ "${VERSION_ID%%.*}" -ge 10 ]; then
+    # Rocky/RHEL 10 don't install the iptables command or the xt_addrtype kernel module by default, and
+    # Docker needs both for container networking. firewalld only notices iptables after a restart.
+    dnf -y install iptables-nft kernel-modules-extra
+    if ! modprobe xt_addrtype 2>/dev/null; then
+      echo "Note: the xt_addrtype module didn't load. If Docker fails to start below, reboot (sudo reboot)"
+      echo "      so the running kernel matches the installed modules, then run this script again."
+    fi
+    echo xt_addrtype > /etc/modules-load.d/incident-monitor-docker.conf
+    if systemctl is-active --quiet firewalld; then systemctl restart firewalld; fi
+  fi
   systemctl is-active --quiet firewalld && echo "firewalld is running (no ports opened; use open-firewall.sh)." \
     || echo "Note: firewalld isn't running. Start it with: sudo systemctl enable --now firewalld"
   echo "SELinux: $(getenforce 2>/dev/null || echo unknown). It stays as it is; the containers are labelled with :z."
@@ -50,7 +61,15 @@ else
     || echo "Note: ufw isn't active. See INSTALL.md about the firewall."
 fi
 
-systemctl enable --now docker
+systemctl reset-failed docker 2>/dev/null || true
+if ! systemctl enable --now docker; then
+  echo
+  echo "Docker didn't start. Its own reason:"
+  journalctl -u docker.service --no-pager -n 200 2>/dev/null | grep -iE "failed to start daemon|level=(error|fatal)" | tail -3
+  echo
+  echo "See the Docker rows of the troubleshooting table in INSTALL.md, or send that line to whoever maintains this."
+  exit 1
+fi
 
 USERNAME="${SUDO_USER:-}"
 if [ -n "$USERNAME" ] && ! id -nG "$USERNAME" | grep -qw docker; then

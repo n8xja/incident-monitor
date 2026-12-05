@@ -37,6 +37,34 @@ CONFIG_SCHEMA = [
         changed_at TEXT NOT NULL
     );
     """,
+    # version 2: sources (managed on the Sources page; the collector sees them through the snapshot)
+    """
+    CREATE TABLE IF NOT EXISTS sources (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        source_type TEXT NOT NULL,
+        mapping TEXT NOT NULL DEFAULT '{}',
+        county TEXT NOT NULL DEFAULT '',
+        interval_min INTEGER NOT NULL,
+        allow_http INTEGER NOT NULL DEFAULT 0,
+        terms_url TEXT NOT NULL DEFAULT '',
+        terms_checked_on TEXT NOT NULL DEFAULT '',
+        attribution TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'paused',
+        paused_reason TEXT NOT NULL DEFAULT '',
+        built_in INTEGER NOT NULL DEFAULT 0,
+        last_test_ok_at TEXT,
+        changed_by INTEGER,
+        changed_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS test_requests (
+        request_id TEXT PRIMARY KEY,
+        source_id TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    """,
 ]
 
 ACCOUNTS_SCHEMA = [
@@ -142,6 +170,72 @@ INCIDENTS_SCHEMA = [
         error TEXT
     );
     """,
+    # version 2: incidents grouped from per-source reports; raw pages; Sources page test results.
+    # Version 1 never stored incidents, so the old table is replaced.
+    """
+    DROP TABLE IF EXISTS incidents;
+    CREATE TABLE incidents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        type TEXT NOT NULL,
+        priority INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        location_text TEXT NOT NULL DEFAULT '',
+        town TEXT NOT NULL DEFAULT '',
+        county TEXT NOT NULL DEFAULT '',
+        counties TEXT NOT NULL DEFAULT '[]',
+        precision TEXT NOT NULL,
+        lat REAL,
+        lon REAL,
+        time_reported TEXT NOT NULL,
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        closed_at TEXT,
+        expires TEXT,
+        primary_report TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX ix_incidents_time ON incidents(time_reported);
+    CREATE TABLE reports (
+        id TEXT PRIMARY KEY,
+        source_id TEXT NOT NULL,
+        incident_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        priority INTEGER NOT NULL,
+        sensitive INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        location_text TEXT NOT NULL DEFAULT '',
+        town TEXT NOT NULL DEFAULT '',
+        county TEXT NOT NULL DEFAULT '',
+        counties TEXT NOT NULL DEFAULT '[]',
+        precision TEXT NOT NULL,
+        lat REAL,
+        lon REAL,
+        time_reported TEXT NOT NULL,
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        closed_at TEXT,
+        expires TEXT,
+        link TEXT NOT NULL DEFAULT '',
+        rank INTEGER NOT NULL DEFAULT 5
+    );
+    CREATE INDEX ix_reports_incident ON reports(incident_id);
+    CREATE INDEX ix_reports_source ON reports(source_id, status);
+    CREATE INDEX ix_reports_place ON reports(county, time_reported);
+    CREATE TABLE test_results (
+        request_id TEXT PRIMARY KEY,
+        fingerprint TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        finished_at TEXT,
+        ok INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        found INTEGER NOT NULL DEFAULT 0,
+        rejected INTEGER NOT NULL DEFAULT 0,
+        preview TEXT NOT NULL DEFAULT '[]'
+    );
+    CREATE INDEX ix_runs_source ON source_runs(source_id, started);
+    """,
 ]
 
 
@@ -163,9 +257,8 @@ def _migrate(path: Path, steps: list[str]) -> None:
         conn.execute("PRAGMA journal_mode = WAL")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         for i, script in enumerate(steps[version:], start=version + 1):
-            conn.executescript(script)
-            conn.execute(f"PRAGMA user_version = {int(i)}")
-        conn.commit()
+            # One transaction per step, including the version number, so a crash mid-step leaves nothing half done.
+            conn.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {int(i)};\nCOMMIT;")
     finally:
         conn.close()
     try:
