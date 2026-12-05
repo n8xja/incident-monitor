@@ -1,0 +1,5 @@
+# Added by start.sh only when HTTP_PORT is set in .env: plain HTTP that only redirects to HTTPS.
+services:
+  proxy:
+    ports:
+      - "${LISTEN_ADDRESS:-0.0.0.0}:${HTTP_PORT}:8080"

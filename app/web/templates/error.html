@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  {% if detail %}<pre class="detail">{{ detail }}</pre>{% endif %}
+  <p><a href="/">Back to the map</a></p>
+</section>
+{% endblock %}

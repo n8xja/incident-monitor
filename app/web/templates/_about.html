@@ -1,0 +1,9 @@
+{% if about %}
+<details class="about">
+  <summary>ℹ️ About this page: what's included, and what isn't</summary>
+  <div class="cols">
+    <div><h3>Included</h3><ul>{% for i in about.included %}<li>{{ i }}</li>{% endfor %}</ul></div>
+    <div><h3>Left out, and why</h3><ul>{% for i in about.excluded %}<li>{{ i }}</li>{% endfor %}</ul></div>
+  </div>
+</details>
+{% endif %}

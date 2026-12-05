@@ -1,0 +1,83 @@
+# incident-monitor: three containers. Only the proxy publishes a port; only the collector can reach the internet.
+name: incident-monitor
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "10" }
+
+services:
+  proxy:
+    <<: *hardening
+    build: ./proxy
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?Set SERVER_NAME in .env}
+      TZ: ${TZ:-America/New_York}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    ports:
+      - "${LISTEN_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-10443}:8443"
+    volumes:
+      - ./certs:/certs:z
+    tmpfs:
+      - /var/cache/nginx:uid=1000,gid=1000,mode=0700
+      - /run/nginx:uid=1000,gid=1000,mode=0700
+      - /etc/nginx/conf.d:uid=1000,gid=1000,mode=0700
+      - /tmp:uid=1000,gid=1000,mode=0700
+    networks: [edge, app]
+    depends_on:
+      web: { condition: service_healthy }
+
+  web:
+    <<: *hardening
+    build: .
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?Set SERVER_NAME in .env}
+      HTTPS_PORT: ${HTTPS_PORT:-10443}
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ./data/web:/srv/data/web:z
+      - ./data/incidents:/srv/data/incidents:z      # opened read-only by the app
+      - ./data/shared:/srv/data/shared:z
+      - ./data/flags:/srv/data/flags:z
+      - ./branding:/srv/branding:ro,z
+    secrets: [audit_key]
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()==b'ok' else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  collector:
+    <<: *hardening
+    build: .
+    command: ["python", "-m", "app.collector.main"]
+    environment:
+      TZ: ${TZ:-America/New_York}
+    # Never sees data/web (accounts, MFA secrets, audit log, settings database) or the audit key.
+    volumes:
+      - ./data/incidents:/srv/data/incidents:z
+      - ./data/shared:/srv/data/shared:ro,z
+      - ./data/flags:/srv/data/flags:z
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700
+    networks: [egress]
+    depends_on:
+      web: { condition: service_healthy }
+
+secrets:
+  audit_key:
+    file: ./secrets/audit_key   # made by setup.sh; back it up with data/
+
+networks:
+  edge: {}            # published port for the proxy
+  app:
+    internal: true    # proxy <-> web only; no route to the internet
+  egress: {}          # collector's outbound access to sources

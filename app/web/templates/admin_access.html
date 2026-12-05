@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Viewing without sign-in</h1>
+{% include "_adminnav.html" %}
+{% include "_about.html" %}
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+{% if warnings %}<div class="notice warn" role="status">Added, with a note: {% for w in warnings %}{{ w }} {% endfor %}</div>{% endif %}
+<section class="card">
+  <h2>Permitted networks</h2>
+  {% if networks %}
+  <table>
+    <thead><tr><th>Name</th><th>Network</th><th>Status</th><th>Note</th><th>Changed</th><th>Actions (need your MFA code)</th></tr></thead>
+    <tbody>
+    {% for n in networks %}
+    <tr class="{{ 'warnrow' if n.public_confirmed else '' }}">
+      <td>{{ n.name }}</td><td><code>{{ n.cidr }}</code>{% if n.public_confirmed %} <span class="tag bad">public</span>{% endif %}</td>
+      <td>{{ 'On' if n.enabled else 'Paused' }}</td><td>{{ n.note }}</td><td>{{ n.changed_at[:10] }}</td>
+      <td>
+        <form method="post" action="/admin/access/{{ n.id }}/{{ 'disable' if n.enabled else 'enable' }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input name="mfa_code" placeholder="Code" inputmode="numeric" maxlength="8" required aria-label="MFA code">
+          <button class="btn ghost">{{ 'Pause' if n.enabled else 'Turn on' }}</button>
+          <button class="btn ghost" formaction="/admin/access/{{ n.id }}/remove">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty"><strong>No networks yet, so everyone must sign in.</strong> Add a network below to let browsers on it view the map without signing in.</p>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Add a network</h2>
+  <form method="post" action="/admin/access/add" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Name <input name="name" required maxlength="60" placeholder="Dispatch floor" value="{{ form.name }}"></label>
+    <label>Network <input name="cidr" required maxlength="64" placeholder="10.20.30.0/24" value="{{ form.cidr }}"></label>
+    <label>Note (optional) <input name="note" maxlength="200" placeholder="Wall TV and two desks" value="{{ form.note }}"></label>
+    <label class="check"><input type="checkbox" name="confirm_public" value="1"> This is a public network and I understand the map will be visible to it</label>
+    <label>Your MFA code <input name="mfa_code" required inputmode="numeric" maxlength="8" autocomplete="one-time-code"></label>
+    <button class="btn">Add network</button>
+  </form>
+  <p class="quiet">Private ranges are accepted: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7. One address is written with /32 (IPv4) or /128 (IPv6).</p>
+</section>
+{% endblock %}

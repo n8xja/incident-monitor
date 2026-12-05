@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme-default="{{ s.theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ s.brand_name }}{% endblock %}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/theme.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    {% if logo_ok %}<img class="logo" src="/branding/{{ s.brand_logo }}" alt="">
+    {% elif icon_file %}<img class="icon" src="/branding/{{ s.brand_icon }}" alt="">
+    {% else %}<span class="icon" aria-hidden="true">{{ s.brand_icon }}</span>{% endif %}
+    <div>
+      <div class="name">{{ s.brand_name }}</div>
+      {% if s.brand_org or s.brand_tagline %}<div class="org">{{ s.brand_org }}{% if s.brand_org and s.brand_tagline %} · {% endif %}{{ s.brand_tagline }}</div>{% endif %}
+    </div>
+  </div>
+  {% if p %}
+  <nav aria-label="Main">
+    <a href="/">Map &amp; Feed</a>
+    <a href="/coverage">Coverage &amp; Sources</a>
+    {% if p.is_admin %}<a href="/admin">Admin</a>{% endif %}
+    {% if not p.is_guest %}<a href="/account">Account</a>{% endif %}
+  </nav>
+  {% endif %}
+  <div class="tools">
+    <button type="button" class="btn ghost" id="themebtn" aria-label="Switch light or dark theme">Theme</button>
+    {% if p and not p.is_guest %}
+    <form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Sign out</button></form>
+    {% endif %}
+  </div>
+</header>
+{% if p and p.is_guest %}
+<div class="guestbar">Viewing as guest from {{ p.guest_network }}. <a href="/signin">Sign in</a></div>
+{% endif %}
+<main>
+{% if msg %}<p class="notice ok" role="status">{{ msg }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+<footer>
+  {% if s.brand_footer %}<p>{{ s.brand_footer }}</p>{% endif %}
+  <p>Not an emergency service and not affiliated with any agency. In an emergency, call 911.</p>
+  <p class="quiet">incident-monitor {{ version }}</p>
+</footer>
+</body>
+</html>

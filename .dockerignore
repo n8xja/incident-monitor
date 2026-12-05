@@ -1,0 +1,10 @@
+.git
+.env
+data
+certs
+secrets
+branding
+tests
+*.md
+__pycache__
+.pytest_cache

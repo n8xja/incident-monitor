@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Users</h1>
+{% include "_adminnav.html" %}
+{% include "_about.html" %}
+<table>
+  <thead><tr><th>User name</th><th>Roles</th><th>MFA</th><th>Status</th><th>Created</th></tr></thead>
+  <tbody>
+  {% for a in accounts %}
+  <tr><td>{{ a.username }}</td><td>{{ a.roles|join(', ') if a.roles else 'none (no access)' }}</td>
+    <td class="{{ 'good' if a.mfa else ('bad' if 'admin' in a.roles else '') }}">{{ 'On' if a.mfa else 'Off' }}</td>
+    <td>{% if a.disabled %}<span class="tag bad">Disabled</span>{% elif a.locked_until and a.locked_until > now_iso %}<span class="tag warn">Locked</span>{% else %}Active{% endif %}</td>
+    <td>{{ a.created_at[:10] }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="quiet">To add a user, on the server run: <code>bash add-user.sh add USERNAME --role viewer</code></p>
+{% endblock %}

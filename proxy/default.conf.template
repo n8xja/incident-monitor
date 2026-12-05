@@ -1,0 +1,58 @@
+# Filled in at start from .env (SERVER_NAME). Only nginx is published; the web app is internal only.
+server_tokens off;
+client_max_body_size 64k;
+client_body_timeout 15s;
+client_header_timeout 15s;
+
+limit_req_zone $binary_remote_addr zone=perip:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=signin:10m rate=10r/m;
+limit_conn_zone $binary_remote_addr zone=conns:10m;
+limit_req_status 429;
+limit_conn_status 429;
+
+# Re-resolve the web container's address so restarts after updates don't cause 502 errors.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server {
+    listen 8080;
+    # Plain HTTP only redirects (this port is unpublished unless HTTP_PORT is set).
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${SERVER_NAME};
+
+    ssl_certificate     /certs/server.crt;
+    ssl_certificate_key /certs/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" always;
+
+    limit_conn conns 30;
+
+    set $web http://web:8000;
+
+    location = /signin {
+        limit_req zone=signin burst=10 nodelay;
+        include /etc/nginx/proxy_headers.inc;
+        proxy_pass $web;
+    }
+    location / {
+        limit_req zone=perip burst=40 nodelay;
+        include /etc/nginx/proxy_headers.inc;
+        proxy_pass $web;
+    }
+}

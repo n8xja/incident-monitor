@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Coverage &amp; Sources</h1>
+{% include "_about.html" %}
+<div class="tiles">
+  <div class="tile"><div class="label">Collector</div><div class="value {{ 'good' if collector.age_min is not none and collector.age_min <= 5 else 'bad' }}">{% if collector.age_min is none %}Not seen{% elif collector.age_min <= 5 %}Running{% else %}Silent {{ collector.age_min }} min{% endif %}</div></div>
+  <div class="tile"><div class="label">Sources</div><div class="value">None yet</div></div>
+</div>
+{% if p.is_admin %}
+<form method="post" action="/collect-now"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Collect fresh data now</button></form>
+{% endif %}
+<section class="empty"><strong>No sources yet.</strong><p>Sources are added in the next release. Admins will add, test, pause and resume them here.</p></section>
+<p class="quiet">Weather alerts and storm reports: National Weather Service. Emergency alerts: FEMA OpenFEMA; this product uses FEMA's API but is not endorsed by FEMA.</p>
+{% endblock %}

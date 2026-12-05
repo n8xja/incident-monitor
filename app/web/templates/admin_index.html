@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Admin</h1>
+{% include "_adminnav.html" %}
+<h2>Setup checklist</h2>
+<ul class="checklist">
+{% for i in checklist %}<li class="{{ 'good' if i.ok else 'bad' }}"><strong>{{ '✓' if i.ok else '✗' }} {{ i.text }}</strong>{% if not i.ok and i.fix %}<br><span class="quiet">{{ i.fix }}</span>{% endif %}</li>{% endfor %}
+</ul>
+{% endblock %}

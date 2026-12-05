@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Recovery codes · {{ s.brand_name }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h1>Save your recovery codes</h1>
+  <p>Each code lets you sign in once if you lose your phone. <strong>This is the only time they are shown.</strong> Print them or store them in your password manager.</p>
+  <ul class="codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  <p><a class="btn" href="/">I've saved them, continue</a></p>
+</section>
+{% endblock %}

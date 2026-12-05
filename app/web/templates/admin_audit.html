@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Audit log</h1>
+{% include "_adminnav.html" %}
+{% include "_about.html" %}
+<p class="notice {{ 'ok' if verify_ok else 'bad' }}">{{ verify_msg }}</p>
+<p><a class="btn ghost" href="/admin/audit.csv">Download CSV</a></p>
+<table>
+  <thead><tr><th>#</th><th>When (UTC)</th><th>Who</th><th>From</th><th>What</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+  <tr><td>{{ e.seq }}</td><td>{{ e.at }}</td><td>{{ e.actor }}</td><td>{{ e.ip }}</td><td>{{ e.action }}</td><td><code class="small">{{ e.details }}</code></td></tr>
+  {% else %}
+  <tr><td colspan="6">No entries yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

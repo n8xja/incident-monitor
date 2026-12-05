@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Map &amp; Feed</h1>
+{% include "_about.html" %}
+<section class="empty">
+  <strong>No incidents to show yet.</strong>
+  <p>This release sets up sign-in, settings and guest access. Collecting from sources and the map arrive in the next two releases.</p>
+  <p>{% if collector.age_min is not none %}The collector last checked in {{ collector.age_min }} minute{{ '' if collector.age_min == 1 else 's' }} ago.{% else %}The collector hasn't checked in yet. If this lasts more than a few minutes, run status.sh on the server.{% endif %}</p>
+</section>
+{% endblock %}
