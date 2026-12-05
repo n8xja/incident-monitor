@@ -1,5 +1,5 @@
 # nginx HTTPS proxy. Runs as uid 1000, creates a self-signed certificate on first start if none exists.
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 
 RUN apk add --no-cache openssl \
  && rm -f /etc/nginx/conf.d/default.conf \
