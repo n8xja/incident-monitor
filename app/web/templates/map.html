@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/map.css">
+<script src="/static/vendor/leaflet/leaflet.js" defer></script>
+<script src="/static/map.js" defer></script>
+{% endblock %}
+{% block bodyclass %}mappage{% endblock %}
+{% block main %}
+<div id="app" data-tiles="{{ s.map_tile_url }}" data-credit="{{ s.map_tile_attribution }}" data-signed-in="{{ '0' if p.is_guest else '1' }}">
+  <div class="mapbar">
+    <h1 class="sr-only">Map &amp; Feed</h1>
+    <span class="badge" id="freshness">Loading…</span>
+    <span class="clock" id="clock" aria-hidden="true"></span>
+    <div class="filters" id="filters" aria-label="Filters">
+      <div class="seg" id="f-window" role="group" aria-label="Time window">
+        <button type="button" data-h="1">1H</button><button type="button" data-h="3">3H</button><button type="button" data-h="12">12H</button><button type="button" data-h="24">24H</button><button type="button" data-h="168">7D</button>
+      </div>
+      <label class="inl">County <select id="f-county"><option value="">All 55</option>{% for c in counties %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label class="inl">Source <select id="f-source"><option value="">All sources</option>{% for x in sources %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+      <div class="seg" id="f-prio" role="group" aria-label="Priority"><button type="button" data-p="1">All</button><button type="button" data-p="2">P2+</button><button type="button" data-p="3">P3</button></div>
+      <div class="typechips" id="f-types" role="group" aria-label="Incident types">
+        {% for k, v in types.items() %}<button type="button" class="chip" data-t="{{ k }}"><span class="ic" data-icon="{{ k }}"></span>{{ v }}</button>{% endfor %}
+      </div>
+    </div>
+    <div class="mapbtns">
+      <button type="button" class="btn ghost" id="filtertoggle" aria-expanded="false">Filters</button>
+      <button type="button" class="btn ghost" id="wallbtn" aria-pressed="false">Wall Display</button>
+    </div>
+  </div>
+  <p class="notice warn" id="blocked" hidden></p>
+  <div class="view">
+    <div id="map" role="region" aria-label="Map of West Virginia counties with incidents"></div>
+    <aside class="feed" aria-label="Incident feed">
+      <div class="feedhead"><h2>Incident feed</h2><span class="wallbar" id="wallbar"></span><span class="n" id="feedcount"></span></div>
+      <ol class="items" id="items"><li class="empty"><strong>Loading incidents…</strong></li></ol>
+      <div class="feedfoot">{% include "_about.html" %}<a href="/list">Table view{% if not p.is_guest %} and CSV download{% endif %}</a></div>
+    </aside>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</div>
+{% endblock %}

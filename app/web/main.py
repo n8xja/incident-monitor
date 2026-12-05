@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -79,6 +80,49 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+_csp_cache = {"at": 0.0, "value": ""}
+
+
+def content_security_policy() -> str:
+    """Strict by default. If an admin set a map tile server, its https origin (and only it) may serve images."""
+    if time.monotonic() - _csp_cache["at"] > 30:
+        img = "'self' data:"
+        try:
+            img += tile_source(settings.get("map_tile_url"))
+        except Exception:
+            pass
+        _csp_cache["value"] = (f"default-src 'self'; img-src {img}; style-src 'self'; script-src 'self'; "
+                               "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+                               "frame-ancestors 'self'")
+        _csp_cache["at"] = time.monotonic()
+    return _csp_cache["value"]
+
+
+def tile_source(tiles: str) -> str:
+    """The CSP source for the tile server: its exact https host and port, or *.rest when the address starts
+    with {s}. (the usual a/b/c sub-domains). The setting's validation already refuses anything odd."""
+    if not tiles:
+        return ""
+    netloc = urlsplit(tiles).netloc.lower()
+    wildcard = netloc.startswith("{s}.")
+    if wildcard:
+        netloc = netloc[4:]
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?", netloc):
+        return ""
+    return f" https://{'*.' if wildcard else ''}{netloc}"
+
+
+def reset_csp_cache() -> None:
+    _csp_cache["at"] = 0.0
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    if "content-security-policy" not in resp.headers:  # branding files set their own, stricter policy
+        resp.headers["Content-Security-Policy"] = content_security_policy()
+    return resp
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")  # autoescape is on for .html
 templates.env.globals["version"] = config.VERSION
@@ -99,13 +143,13 @@ def ip_of(request: Request) -> str:
     return netaccess.client_ip(request.client.host if request.client else None, request.headers)
 
 
-def session_of(request: Request):
-    return auth.load_session(request.cookies.get(SESSION_COOKIE))
+def session_of(request: Request, touch: bool = True):
+    return auth.load_session(request.cookies.get(SESSION_COOKIE), touch=touch)
 
 
-def who(request: Request) -> tuple[auth.Principal | None, object]:
+def who(request: Request, touch: bool = True) -> tuple[auth.Principal | None, object]:
     """(principal, session row). A guest principal if the browser is on a permitted network."""
-    row = session_of(request)
+    row = session_of(request, touch)
     principal = auth.principal_for_session(row)
     if principal is None:
         network = netaccess.guest_network_for(ip_of(request))
@@ -399,6 +443,46 @@ def _feed_filters(request: Request) -> dict:
 
 
 @app.get("/")
+def map_page(request: Request):
+    principal, row, deny = _viewer(request)
+    if deny:
+        return deny
+    s = settings.all_values()
+    return render(request, "map.html", base_context(
+        request, principal, row, about=pagehelp.about("map", s), full_width=True,
+        counties=sorted(places.counties()), types=TYPE_LABEL,
+        sources=[{"id": x["id"], "name": x["name"]} for x in sources_mod.list_sources()]))
+
+
+@app.get("/api/incidents")
+def api_incidents(request: Request):
+    """What the map polls. Guests on permitted networks may read it; it never includes anything an admin page
+    shows, and item links only for signed-in users."""
+    principal, _ = who(request, touch=False)  # polling isn't activity: idle sessions still time out
+    if principal is None or not principal.can_view():
+        return Response('{"error": "sign-in required"}', status_code=401, media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+    s = settings.all_values()
+    meta = incidents.meta()
+    items, readable = incidents.map_data(include_links=not principal.is_guest)
+    used = {r["source_id"] for i in items for r in i["reports"]}
+    body = {
+        "generated_at": now().isoformat(timespec="seconds"),
+        "newest_success": incidents.newest_success(),
+        "collector_heartbeat": meta.get("heartbeat"),
+        "blocked": meta.get("blocked") or "",
+        "settings": {k: s[k] for k in ("refresh_seconds", "live_max_age_min", "alert_min_priority",
+                                       "wall_cycle_seconds", "incident_retention_days")},
+        "sources": {x["id"]: {"name": x["name"], "url": x["url"]}
+                    for x in sources_mod.list_sources(include_retired=True) if x["id"] in used},
+        "data_error": not readable,
+        "incidents": items,
+    }
+    return Response(json.dumps(body, separators=(",", ":")), media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/list")
 def home(request: Request):
     principal, row, deny = _viewer(request)
     if deny:
@@ -563,6 +647,10 @@ def _setup_checklist() -> list[dict]:
     hb = _collector_status()
     items.append({"ok": hb["age_min"] is not None and hb["age_min"] <= 5, "text": "Collector is running",
                   "fix": "Run status.sh on the server and check the collector's log lines."})
+    purge_err = incidents.meta().get("raw_purge_error")
+    items.append({"ok": not purge_err, "text": "Old original pages are being tidied away",
+                  "fix": "The collector can't delete expired pages in data/raw (since " + (purge_err or "") +
+                  "). Run setup.sh on the server to fix folder permissions." if purge_err else ""})
     admins_without_mfa = [a["username"] for a in auth.list_accounts() if "admin" in a["roles"] and not a["mfa"]]
     items.append({"ok": not admins_without_mfa, "text": "Every admin has MFA set up",
                   "fix": "They'll be asked to set it up at next sign-in: " + ", ".join(admins_without_mfa)
@@ -619,6 +707,8 @@ def admin_setting_change(request: Request, key: str, form: dict = Depends(read_f
                 if key == "trusted_proxies":
                     netaccess.check_trusted_against_guests(s.validate(raw))
                 settings.change(key, raw, principal.actor(ip))
+            if key in ("map_tile_url", "map_tile_attribution"):
+                reset_csp_cache()
         except ValueError as exc:
             error = str(exc)
     if error:

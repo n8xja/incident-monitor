@@ -78,7 +78,8 @@ See README.md, "Viewing without sign-in".
 
 | Name on the page | Setting name | What it does | Default | Allowed |
 | --- | --- | --- | --- | --- |
-| Base map tile address 🔒 | `map_tile_url` | Blank uses no outside map tiles. If set, viewers' browsers fetch tiles from that server. | blank | an https address with {z}, {x} and {y} |
+| Base map credit | `map_tile_attribution` | Shown in the map corner when a tile address is set, e.g. "© OpenStreetMap contributors". Most tile servers require one. | blank | up to 120 characters |
+| Base map tile address 🔒 | `map_tile_url` | Blank uses no outside map tiles (county outlines and interstates only). If set, viewers' browsers fetch tiles from that https server, for example an OpenStreetMap tile server you're allowed to use, and the page's security policy allows images from it. | blank | an https address with {z}, {x} and {y} |
 
 ### Access
 

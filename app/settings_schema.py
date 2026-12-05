@@ -77,6 +77,12 @@ class Setting:
             parts = urlsplit(text)
             if parts.scheme != "https" or not parts.netloc:
                 raise ValueError("The tile address must start with https://")
+            wild = parts.netloc.startswith("{s}.")
+            host = parts.netloc[4:] if wild else parts.netloc
+            m = re.fullmatch(r"([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?::(\d{1,5}))?", host)
+            if "@" in parts.netloc or not m or (m.group(2) and not 0 < int(m.group(2)) <= 65535):
+                raise ValueError("The server part must be a full host name such as tiles.example.org "
+                                 "(optionally starting with {s}.) and an optional port.")
             if not all(t in text for t in ("{z}", "{x}", "{y}")):
                 raise ValueError("The tile address must contain {z}, {x} and {y}.")
             if len(text) > 300 or CONTROL.search(text) or any(c in text for c in "\"'<> "):
@@ -133,7 +139,8 @@ SETTINGS: list[Setting] = [
     Setting("alert_min_priority", "Display", "Pop-up alerts for priority", "Incidents at or above this priority (1 to 3) pop up.", "int", 3, min=1, max=3),
     Setting("wall_cycle_seconds", "Display", "Wall display cycle (seconds)", "How long the wall view stays on each county group.", "int", 30, min=10, max=600),
     # Map
-    Setting("map_tile_url", "Map", "Base map tile address", "Blank uses no outside map tiles. If set, viewers' browsers fetch tiles from that server.", "url_tiles", "", maxlen=300, sensitive=True),
+    Setting("map_tile_attribution", "Map", "Base map credit", "Shown in the map corner when a tile address is set, e.g. \"© OpenStreetMap contributors\". Most tile servers require one.", "text", "", maxlen=120),
+    Setting("map_tile_url", "Map", "Base map tile address", "Blank uses no outside map tiles (county outlines and interstates only). If set, viewers' browsers fetch tiles from that https server, for example an OpenStreetMap tile server you're allowed to use, and the page's security policy allows images from it.", "url_tiles", "", maxlen=300, sensitive=True),
     # Access
     Setting("trusted_proxies", "Access", "Trusted upstream proxies", "Only if another proxy or load balancer sits in front of this server: list its addresses so guests' real addresses are used. Leave blank otherwise.", "cidr_list", "", maxlen=500, sensitive=True),
     # Sign-in

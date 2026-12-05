@@ -24,6 +24,23 @@ def about(page: str, s: dict, extra: dict | None = None) -> dict:
                 "Kanawha's police, fire and medical calls: Metro 911 publishes only its traffic calls item by item.",
             ],
         }
+    if page == "map":
+        return {
+            "included": [
+                "Open incidents, plus closed ones inside the time window you choose (up to 7 days).",
+                "Reports from different sources about the same event are merged; the number on a marker is how "
+                "many sources reported it.",
+                f"New incidents appear every {s['refresh_seconds']} seconds without reloading. Priority "
+                f"{s['alert_min_priority']} and above pop up as alerts (with a chime once you've clicked the page).",
+                "A dashed ring means the spot is approximate: the marker sits at the town or county centre.",
+            ],
+            "excluded": [
+                "Exact addresses, names, phone numbers and medical details are never stored, so they can't be shown.",
+                "Medical and other sensitive calls show only a generic label at town level.",
+                "News headlines and alert wording; article links are shown to signed-in users only.",
+                "Base map streets: the map shows county outlines and interstates only, unless an admin sets a tile server.",
+            ],
+        }
     if page == "incident":
         return {
             "included": ["Every report merged into this incident, with its source and link."],

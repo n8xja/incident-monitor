@@ -15,6 +15,13 @@ resolver 127.0.0.11 valid=10s ipv6=off;
 
 map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 
+# The app sends its own Content-Security-Policy. Pages it doesn't make (nginx's own error pages, a 502 while the
+# app restarts) get this strict one instead, so no page is ever served without a policy.
+map $upstream_http_content_security_policy $csp_fallback {
+    ""      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
+    default "";
+}
+
 server {
     listen 8080;
     # Plain HTTP only redirects (this port is unpublished unless HTTP_PORT is set).
@@ -39,7 +46,9 @@ server {
     add_header Referrer-Policy "no-referrer" always;
     add_header Cross-Origin-Opener-Policy "same-origin" always;
     add_header Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()" always;
-    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" always;
+    # The Content-Security-Policy header comes from the app, so it can allow an optional map tile server.
+    add_header Content-Security-Policy $csp_fallback always;
+    proxy_hide_header X-Powered-By;
 
     limit_conn conns 30;
 

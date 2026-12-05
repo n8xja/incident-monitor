@@ -34,9 +34,12 @@ incidents, stolen passwords, and someone on the network pretending to be on a pe
   `no-new-privileges`. Bind mounts carry SELinux labels (`:z`).
 - `data/` and `certs/` are mode 700; `.env` is mode 600.
 
-**Proxy:** TLS 1.2 and 1.3 only; a certificate generated per installation; HSTS, nosniff,
-`X-Frame-Options SAMEORIGIN`, `Referrer-Policy no-referrer`, a strict Content-Security-Policy (no inline
-script, `frame-ancestors 'self'`), a restrictive Permissions-Policy and COOP; per-address request and
+**Proxy and headers:** TLS 1.2 and 1.3 only; a certificate generated per installation; HSTS, nosniff,
+`X-Frame-Options SAMEORIGIN`, `Referrer-Policy no-referrer`, a restrictive Permissions-Policy and COOP from
+nginx. The Content-Security-Policy comes from the app on every response (no inline script or style,
+`connect-src 'self'`, `frame-ancestors 'self'`), so that it can allow exactly one map tile server's https
+address when an admin sets one, and nothing else. Pages nginx makes itself (error pages, a 502 during a
+restart) get a strict fallback policy, so no response goes out without one. Per-address request and
 connection limits with a tighter limit on sign-in; request bodies capped at 64 KB.
 
 **Sign-in**
@@ -45,12 +48,20 @@ connection limits with a tighter limit on sign-in; request bodies capped at 64 K
 - MFA (authenticator app codes) required for admins and available to all. Codes can't be reused. Ten
   single-use recovery codes are shown once and stored only as hashes.
 - Lockout per account and slow-down per address. Sessions expire after 30 idle minutes (5 to 240) and after
-  12 hours regardless; a new session token is issued after each sign-in step.
+  12 hours regardless; a new session token is issued after each sign-in step. The map's background updates
+  don't count as activity, so an unattended signed-in screen still times out.
 - Cookies are `__Host-`, Secure, HttpOnly and SameSite=Strict. Every form post must come from this site and
   carry a per-session token.
 - Changing security settings or the guest-network list asks for the admin's MFA code again.
 - Built so single sign-on (Microsoft Entra ID) can be added later: one sign-in module, internal account IDs,
   and room for an external identity on each account.
+
+**The map page** inserts every piece of incident data as plain text through one helper; the only markup it
+parses is its own fixed icon artwork (a test checks this). Leaflet and the map outlines are bundled, so viewers'
+browsers contact only this server (plus the tile server, if an admin sets one). `/api/incidents` gives guests
+the same fields as the map shows them, never item links; it sends no street for sensitive or medical
+incidents, and names only the sources the listed incidents came from. The tile credit is escaped before
+Leaflet sees it.
 
 **Guards built once and used everywhere**
 - SQL: parameterized queries only.

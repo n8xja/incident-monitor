@@ -7,8 +7,8 @@ for West Virginia.
 It runs on your own Linux server in Docker. Only the collector container talks to the internet; the web app
 only shows what was stored.
 
-> **Release status.** This release collects from the sources and shows them as a feed. The map arrives in
-> the next release. Sources start paused until an admin tests and resumes each one (see SOURCES.md).
+> **Release status.** Map, feed, sources and admin are all in place. Sources start paused until an admin tests
+> and resumes each one (see SOURCES.md).
 
 Not an emergency service and not affiliated with any agency. In an emergency, call 911.
 
@@ -16,7 +16,8 @@ Not an emergency service and not affiliated with any agency. In an emergency, ca
 
 | Page | Shows | Who |
 | --- | --- | --- |
-| Map & Feed | Open incidents first, then newest, with filters for time window, county, type and priority; CSV download (signed-in users only). The map arrives next release. | Signed-in users, and guests on permitted networks |
+| Map & Feed | County map with interstates and incident markers beside a newest-first feed. Filters for time window, county, source, priority and type (remembered by your browser). Updates about once a minute without reloading; priority 3 incidents pop up as alerts. **Wall Display** button for a TV. | Signed-in users, and guests on permitted networks |
+| List | The same incidents as a table, with a CSV download for signed-in users | Same (no CSV for guests) |
 | Incident detail | Every report merged into one incident, with source links | Same |
 | Coverage & Sources | The collector's status, each source's last run, failures, and counties without a live 911 source | Same; "Collect fresh data now" is admin-only |
 | Admin > Sources | Add, test, pause, resume, edit and retire sources | Admins |
@@ -50,6 +51,31 @@ Every page has an **About this page** box saying what's included and what's left
 - **Settings:** five startup values live in `.env`; everything else is stored in the database and changed on
   **Admin > Settings**. See CUSTOMIZING.md.
 - **Audit log:** tamper-evident (each entry's hash covers the one before). Check it with `bash verify-audit.sh`.
+
+## Reading the map
+
+- **Icon colour and symbol:** the incident type. A pulsing red ring marks an open priority 3 incident.
+- **Dashed ring:** the location is approximate. The marker sits at the centre of the town (small ring) or county
+  (large ring), because exact addresses are never stored.
+- **Number on a marker:** how many sources reported the same event; they're merged into one incident.
+- **Faded marker:** the incident has closed.
+- **"Live"** appears only when the newest collection is recent (Settings > Display). Otherwise the badge says how old
+  the data is.
+- **Wall Display:** full screen (when started by a click), larger type, no controls, a clock, and it steps through
+  open priority 2 and 3 incidents. For a TV that opens the page by itself, use the address ending `/#wall`; on a
+  permitted guest network it needs no sign-in, and it stays in wall mode until the address changes. Press Esc
+  (or leave full screen) to exit a wall started with the button. Browsers that support it keep the screen awake.
+- **Signed-in viewers still time out.** The map's automatic updates don't count as activity, so a signed-in
+  screen left alone returns to the sign-in page after the idle timeout. Use a permitted guest network for a TV.
+- **Sensitive and medical calls** never show a street, even when a source gave one; they sit at the town or
+  county centre with a dashed ring.
+
+The map uses only county outlines and interstates bundled with the app (from public-domain US Census and Natural
+Earth data), and Leaflet 1.9.4 (BSD-2-Clause licence, in `app/web/static/vendor/leaflet`). No outside map
+service is contacted unless an admin sets **Settings > Map > Base map tile address**. If you do, also fill in
+**Base map credit** with the credit line the tile provider asks for (for example "© OpenStreetMap
+contributors"); it appears in the map corner. Browsers send tile servers only this site's address, never the
+page or incident being viewed.
 
 ## Scripts
 

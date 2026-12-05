@@ -10,7 +10,7 @@
 <script src="/static/app.js" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block bodyclass %}{% endblock %}">
 <header class="top">
   <div class="brand">
     {% if logo_ok %}<img class="logo" src="/branding/{{ s.brand_logo }}" alt="">
@@ -24,6 +24,7 @@
   {% if p %}
   <nav aria-label="Main">
     <a href="/">Map &amp; Feed</a>
+    <a href="/list">List</a>
     <a href="/coverage">Coverage &amp; Sources</a>
     {% if p.is_admin %}<a href="/admin">Admin</a>{% endif %}
     {% if not p.is_guest %}<a href="/account">Account</a>{% endif %}

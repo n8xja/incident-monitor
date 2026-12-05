@@ -253,8 +253,9 @@ def create_session(account_id: int, stage: str, mfa: bool = False) -> tuple[str,
     return token, csrf
 
 
-def load_session(token: str | None):
-    """Return the session row if valid, refreshing its idle timer; expired sessions are deleted."""
+def load_session(token: str | None, touch: bool = True):
+    """Return the session row if valid; expired sessions are deleted. touch=False (the map's background polling)
+    doesn't count as activity, so an unattended screen still times out."""
     if not token or len(token) > 100:
         return None
     th = security.token_hash(token)
@@ -270,7 +271,8 @@ def load_session(token: str | None):
         if expired or account is None or account["disabled"]:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (th,))
             return None
-        conn.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (iso(), th))
+        if touch:
+            conn.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (iso(), th))
         return row
 
 

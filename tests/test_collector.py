@@ -8,6 +8,7 @@ import pytest
 from conftest import ORIGIN, TEST_ACTOR, admin_client, client, code_for, csrf_of
 
 from app import config, settings
+from app.settings_schema import BY_KEY
 from app import sources as sources_mod
 from app.collector import fetch, main as collector, parsers, pipeline, privacy
 from app.collector.parsers import ET
@@ -265,8 +266,11 @@ def test_built_ins_arrive_paused_and_need_a_passing_test(monkeypatch):
     r = c.post("/admin/sources/boone911/resume", data={"csrf": csrf_of(page.text)}, headers=ORIGIN, follow_redirects=False)
     assert r.status_code == 303
     collector.loop_once({})
-    feed = c.get("/").text
+    feed = c.get("/list").text
     assert "Traffic crash" in feed and "Medical call" in feed and "4567" not in feed
+    api = c.get("/api/incidents").json()
+    assert {i["type"] for i in api["incidents"]} >= {"crash", "medical"}
+    assert "4567" not in json.dumps(api)
     cov = c.get("/coverage").text
     assert "Boone County 911" in cov
     assert c.get("/feed.csv").status_code == 200
@@ -391,3 +395,85 @@ def test_parse_errors_carry_no_page_text():
     with pytest.raises(parsers.ParseError) as exc:
         parsers.parse_local("123 Example Street Jane Doe")
     assert "Example" not in str(exc.value)
+
+
+def test_map_page_and_api_access():
+    from app import netaccess
+    c, acct, secret = admin_client()
+    page = c.get("/")
+    assert page.status_code == 200 and 'id="map"' in page.text and "/static/map.js" in page.text
+    csp = page.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp
+    assert client("10.50.0.1").get("/api/incidents").status_code == 401  # anonymous, not on a permitted network
+    netaccess.add("Floor", "10.20.30.0/24", "", False, TEST_ACTOR)
+    g = client("10.20.30.9")
+    assert g.get("/").status_code == 200 and g.get("/api/incidents").status_code == 200
+    for f in ("/static/geo/counties.json", "/static/geo/interstates.json", "/static/vendor/leaflet/leaflet.js",
+              "/static/map.js", "/static/map.css"):
+        assert c.get(f).status_code == 200, f
+
+
+def test_tile_server_setting_widens_csp_for_that_host_only():
+    from app.web import main as web
+    settings.change("map_tile_url", "https://tiles.example.org/{z}/{x}/{y}.png", TEST_ACTOR)
+    web._csp_cache["at"] = 0
+    csp = web.content_security_policy()
+    assert "img-src 'self' data: https://tiles.example.org;" in csp
+    settings.change("map_tile_url", "", TEST_ACTOR)
+    web._csp_cache["at"] = 0
+    assert "tiles.example.org" not in web.content_security_policy()
+
+
+def test_map_js_never_builds_html_from_data():
+    """Only fixed icon artwork may be parsed as markup; everything else goes through textContent."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app/web/static/map.js").read_text()
+    assert js.count("innerHTML") == 1 and "svg.innerHTML = '<circle" in js
+    assert "insertAdjacentHTML" not in js and "outerHTML" not in js and "document.write" not in js
+
+
+def test_tile_csp_handles_subdomains_and_ports_and_refuses_odd_hosts():
+    from app.web import main as web
+    assert web.tile_source("https://{s}.tile.example.org/{z}/{x}/{y}.png") == " https://*.tile.example.org"
+    assert web.tile_source("https://tiles.example.org:8443/{z}/{x}/{y}.png") == " https://tiles.example.org:8443"
+    for bad in ("https://user@tiles.example.org/{z}.png", "https://tiles.example.org;script-src/{z}.png",
+                "http://tiles.example.org/{z}.png", "https://tiles example.org/{z}.png",
+                "https://{s}.com/{z}/{x}/{y}.png", "https://tiles.example.org:99999/{z}.png"):
+        with pytest.raises(ValueError):
+            BY_KEY["map_tile_url"].validate(bad)
+    settings.change("map_tile_url", "https://{s}.tile.example.org/{z}/{x}/{y}.png", TEST_ACTOR)
+    settings.change("map_tile_attribution", "Example <b>Maps</b>", TEST_ACTOR)
+    web.reset_csp_cache()
+    assert "https://*.tile.example.org" in web.content_security_policy()
+    c, acct, secret = admin_client()
+    page = c.get("/").text
+    assert 'data-credit="Example &lt;b&gt;Maps&lt;/b&gt;"' in page
+    settings.change("map_tile_url", "", TEST_ACTOR)
+    settings.change("map_tile_attribution", "", TEST_ACTOR)
+    web.reset_csp_cache()
+
+
+def test_map_polling_does_not_keep_an_idle_session_alive():
+    c, acct, secret = admin_client()
+    conn = sqlite3.connect(config.ACCOUNTS_DB)
+    conn.execute("UPDATE sessions SET last_seen = '2000-01-01T00:00:00+00:00'")
+    conn.commit()
+    c.get("/api/incidents")  # expired by idle time either way; it must not have been refreshed
+    seen = [r[0] for r in conn.execute("SELECT last_seen FROM sessions")]
+    assert all(v == "2000-01-01T00:00:00+00:00" for v in seen)
+
+
+def test_map_api_hides_street_for_medical_and_lists_only_used_sources(monkeypatch):
+    c, acct, secret = admin_client()
+    settings.change("fetch_contact", "monitor@example.org", TEST_ACTOR)
+    monkeypatch.setattr(fetch, "fetch", fake_fetch({"https://booneema.github.io/CAD/": BOONE}))
+    db_conn = sqlite3.connect(config.CONFIG_DB)
+    db_conn.execute("UPDATE sources SET state = 'active' WHERE id = 'boone911'")
+    db_conn.commit()
+    settings.publish_snapshot()
+    collector.loop_once({})
+    api = c.get("/api/incidents").json()
+    med = [i for i in api["incidents"] if i["type"] == "medical"]
+    assert med and all(i["location_text"] == "" for i in med)
+    used = {r["source_id"] for i in api["incidents"] for r in i["reports"]}
+    assert set(api["sources"]) == used and api["data_error"] is False
