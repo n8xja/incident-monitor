@@ -223,7 +223,11 @@ def loop_once(state: dict) -> None:
     if now_ts - state.get("last_purge", 0) > 3600:
         pipeline.purge(values["incident_retention_days"], values["source_run_retention_days"],
                        values["raw_retention_hours"], utcnow())
-        rawstore.purge(values["raw_retention_hours"])
+        try:
+            rawstore.purge(values["raw_retention_hours"])
+        except Exception as exc:
+            log.warning("couldn't tidy kept original pages (%s); run setup.sh to fix folder permissions",
+                        type(exc).__name__)
         tidy_flags()
         state["last_purge"] = now_ts
 

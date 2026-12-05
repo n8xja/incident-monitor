@@ -1,7 +1,7 @@
-.env
-data/
-certs/
-secrets/
+/.env
+/data/
+/certs/
+/secrets/
 branding/*
 !branding/README.md
 __pycache__/
