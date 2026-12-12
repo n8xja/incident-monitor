@@ -1,5 +1,5 @@
 # Pinned versions. Dependabot proposes updates; update.sh rebuilds with them.
-fastapi==0.165.1
+fastapi==0.166.0
 starlette==1.10.0
 uvicorn==0.55.0
 h11==0.16.0
