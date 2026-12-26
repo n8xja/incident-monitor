@@ -6,7 +6,7 @@ h11==0.16.0
 click==8.5.1
 jinja2==3.1.6
 markupsafe==3.0.4
-python-multipart==0.0.34
+python-multipart==0.0.37
 pydantic==2.14.4
 pydantic-core==2.50.5
 annotated-types==0.8.0
